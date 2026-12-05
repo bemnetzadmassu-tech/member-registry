@@ -1,0 +1,33 @@
+﻿<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>የአባልነት ምዝገባ · Member sign-up</title>
+<link rel="stylesheet" href="/portal.css">
+<link rel="stylesheet" href="/enhancements.css">
+<style>
+  .signup-wrap { max-width: 720px; margin: 0 auto; padding: 34px 20px; }
+  .signup-card { background: var(--card); border: 1px solid var(--line);
+                 border-radius: 16px; padding: 28px; }
+  .signup-card h1 { margin: 0 0 6px; font-size: 26px; }
+  .signup-card .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .signup-success { background: #e6f3e8; border: 1px solid #b8d8bf;
+                    border-radius: 10px; padding: 18px; color: #1f5a34; }
+  .signup-success b { display: block; font-size: 16px; margin-bottom: 6px; }
+  .signup-card textarea { min-height: 80px; font: inherit; padding: 10px 12px;
+                          border: 1px solid var(--line); border-radius: 8px; }
+  @media (max-width: 600px) { .signup-wrap { padding: 18px 12px; } }
+</style>
+</head>
+<body>
+<div class="signup-wrap">
+  <p class="eyebrow" style="margin-bottom:10px">MEMBER REGISTRY</p>
+  <div class="signup-card" id="signupCard">
+    <p class="muted">Loading…</p>
+  </div>
+</div>
+<div id="toastStack" class="toast-stack"></div>
+<script src="/signup.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+:root{--ink:#171411;--muted:#766e67;--paper:#f5f1eb;--card:#fffdf9;--line:#e4ddd4;--accent:#9b6b24;--dark:#241f1a}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,Segoe UI,Noto Sans Ethiopic,sans-serif}header{height:76px;background:rgba(255,253,249,.94);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 28px;position:sticky;top:0;z-index:10;backdrop-filter:blur(14px)}.brand{display:flex;gap:12px;align-items:center;min-width:280px}.mark{width:38px;height:38px;border:1px solid var(--accent);display:grid;place-items:center;color:var(--accent);font-weight:800;font-size:12px}.brand strong{display:block;font-size:15px}.brand span{display:block;color:var(--muted);font-size:11px;margin-top:2px}nav{display:flex;gap:6px;flex:1;justify-content:center}button{font:inherit;border:0;cursor:pointer;background:transparent;color:inherit}nav button{padding:10px 13px;color:var(--muted);border-radius:8px}nav button:hover,nav button.active{background:#eee8df;color:var(--ink)}.lang{font-size:11px;color:var(--muted)}main{max-width:1440px;margin:auto;padding:34px}.view{display:none}.view.active{display:block}.hero{min-height:300px;background:linear-gradient(120deg,#28211a,#493523);color:#fff8ef;border-radius:22px;padding:48px;display:flex;justify-content:space-between;align-items:end;box-shadow:0 20px 50px #3a2d201c}.eyebrow{font-size:10px;letter-spacing:.18em;color:var(--accent);font-weight:800}.hero .eyebrow{color:#d9b477}.hero h1,.section-head h1{font-size:clamp(32px,4vw,58px);margin:8px 0 12px;letter-spacing:-.04em}.hero p:not(.eyebrow){max-width:700px;color:#dfd4c8;line-height:1.8}.primary{background:var(--accent);color:white;padding:12px 18px;border-radius:9px;font-weight:700}.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:20px 0}.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:16px}.card{padding:20px}.card b{font-size:30px;display:block}.card span{color:var(--muted);font-size:13px}.panel{padding:20px}.panel-head,.section-head{display:flex;justify-content:space-between;align-items:end;margin-bottom:18px}.panel h2{margin:0}.panel p,.section-head p{color:var(--muted)}.table-summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}.table-chip{border:1px solid var(--line);padding:13px;border-radius:10px;background:#faf7f2}.table-chip b{display:block}.table-chip span{font-size:12px;color:var(--muted)}.toolbar{display:flex;gap:10px;margin-bottom:15px}.toolbar input,.toolbar select,.toolbar button,input,textarea{border:1px solid var(--line);background:#fff;padding:12px;border-radius:9px;font:inherit}.toolbar input{flex:1}.toolbar button{background:var(--dark);color:#fff}.table-wrap{overflow:auto;padding:0}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line);font-size:13px}th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:#faf7f2;position:sticky;top:0}tbody tr:hover{background:#fbf7f0}.row-action{color:var(--accent);font-weight:700}.db-layout{display:grid;grid-template-columns:240px 1fr;gap:15px}.side-list{padding:8px}.table-btn{width:100%;text-align:left;padding:11px;border-radius:8px}.table-btn:hover,.table-btn.active{background:#eee8df}.empty{padding:50px;text-align:center;color:var(--muted)}.import-box{max-width:900px;display:grid;gap:16px}.import-box label{display:grid;gap:7px;font-size:12px;color:var(--muted);font-weight:700}.import-box textarea{min-height:300px;font-family:Consolas,monospace}.drawer{position:fixed;inset:0;background:#16120f66;display:none;justify-content:flex-end;z-index:20}.drawer.open{display:flex}.drawer-inner{width:min(680px,96vw);height:100%;background:#fffdf9;padding:34px;overflow:auto;box-shadow:-20px 0 60px #0002}.close{float:right;font-size:30px}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.detail{padding:12px;background:#f6f1e9;border-radius:8px}.detail small{display:block;color:var(--muted);font-size:10px}.related{margin-top:24px}.related h3{border-bottom:1px solid var(--line);padding-bottom:8px}@media(max-width:900px){header{padding:0 15px}.brand{min-width:auto}nav{display:none}main{padding:18px}.hero{padding:28px;display:block}.hero .primary{margin-top:25px}.cards{grid-template-columns:repeat(2,1fr)}.db-layout{grid-template-columns:1fr}.section-head{display:block}.toolbar{flex-wrap:wrap}.toolbar input{min-width:100%}}@media(max-width:500px){.cards{grid-template-columns:1fr}.hero h1{font-size:34px}.detail-grid{grid-template-columns:1fr}}
+
+.telegram-panel{display:grid;gap:12px;margin-top:20px}
+.telegram-panel .panel-head{margin-bottom:0}
+.telegram-panel label{font-size:13px;font-weight:700}
+.telegram-panel textarea{width:100%;resize:vertical}
+.telegram-panel .primary{justify-self:start}
+.admin-dialog{width:min(420px,calc(100% - 32px));border:1px solid var(--line);border-radius:16px;padding:24px;background:var(--card);color:var(--ink)}
+.admin-dialog::backdrop{background:#16120f88}
+.admin-dialog form{display:grid;gap:14px}
+.admin-dialog h2{margin:0}
+.admin-dialog label{font-size:13px;font-weight:700}
+.admin-dialog input{width:100%}
+.admin-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
+.admin-dialog-actions button{padding:10px 14px;border-radius:8px}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+  padding: 18px 0 4px;
+}
+.signup-success { background:#e6f3e8; border:1px solid #b8d8bf;
+                  border-radius:10px; padding:18px; color:#1f5a34; margin-top:8px; }
+.signup-success b { display:block; font-size:16px; margin-bottom:6px; }
+.signup-card textarea { min-height:80px; font:inherit; padding:10px 12px;
+                        border:1px solid var(--line); border-radius:8px; }
+.pager button {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pager button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+.pager span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.muted { color: var(--muted); font-size: 13px; }

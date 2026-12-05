@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>የአባላት አስተዳደር · Member Registry</title>
+<link rel="stylesheet" href="/portal.css">
+<link rel="stylesheet" href="/enhancements.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">MR</div>
+    <div><strong>የአባላት አስተዳደር</strong><span>Member Registry Web</span></div>
+  </div>
+  <nav>
+    <button data-view="dashboard">Dashboard</button>
+    <button data-view="members">Members</button>
+    <button data-view="database">Database</button>
+    <button data-view="import">Import</button>
+    <button data-view="signups" id="navSignups" hidden>Signups</button>
+  </nav>
+  <a class="backup" href="/profile.html" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px">
+    👤 Member sign in
+  </a>
+  <button class="backup" data-action="backup">Backup data</button>
+    <a class="backup" href="/signup.html" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px">
+    ➕ Sign up
+  </a>
+  <button class="backup" data-action="admin-login">Admin sign in</button>
+  <button class="backup" data-action="admin-logout">Logout</button>
+  <div class="lang">AM / EN</div>
+</header>
+
+<main>
+
+  <!-- DASHBOARD -->
+  <section id="dashboard" class="view active">
+    <div class="hero">
+      <div>
+        <p class="eyebrow">ORIGINAL DATABASE · WEB CONVERSION</p>
+        <h1>የአባላት መረጃ ማዕከል</h1>
+        <p>የመጀመሪያው <b>members.db</b> መረጃ ሳይጠፋ ወደ ዘመናዊ የድር መተግበሪያ ተቀይሯል።</p>
+      </div>
+      <button class="primary" data-action="show-members">አባላትን ክፈት →</button>
+    </div>
+
+    <div class="cards" id="stats"></div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Deceased status (as stored)</h2>
+          <p>Exact values from <code>DeceasedStatus</code>, including blanks and Amharic labels.</p>
+        </div>
+      </div>
+      <div id="deceasedBreakdown" class="table-summary"></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px">
+      <div class="panel-head">
+        <div>
+          <h2>የዳታቤዝ አጠቃላይ እይታ</h2>
+          <p>Original SQLite schema and live record counts.</p>
+        </div>
+      </div>
+      <div id="tableSummary" class="table-summary"></div>
+    </div>
+  </section>
+
+  <!-- MEMBERS -->
+  <section id="members" class="view">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">MEMBERS</p>
+        <h1>አባላት</h1>
+        <p id="memberCount"></p>
+      </div>
+      <button class="primary" data-action="open-member">＋ አዲስ አባል</button>
+    </div>
+
+    <div class="toolbar">
+      <input id="search" placeholder="በስም፣ በአባል ቁጥር፣ በስልክ ይፈልጉ…">
+      <select id="gender">
+        <option value="all">ሁሉም ጾታ</option>
+        <option value="male">ወንድ</option>
+        <option value="female">ሴት</option>
+      </select>
+      <select id="status">
+        <option value="all">All records</option>
+        <option value="active">Active only</option>
+        <option value="archived">Archived only</option>
+      </select>
+    </div>
+
+    <div class="panel table-wrap">
+      <table id="membersTable">
+        <thead>
+          <tr>
+            <th>አባል ቁጥር</th>
+            <th>ሙሉ ስም</th>
+            <th>ጾታ</th>
+            <th>ዕድሜ</th>
+            <th>ስልክ</th>
+            <th>ከተማ / ክፍለ ከተማ</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <button data-action="prev-page" id="prevPage">← Prev</button>
+      <span id="pagerLabel">Page 1</span>
+      <button data-action="next-page" id="nextPage">Next →</button>
+    </div>
+  </section>
+
+  <!-- DATABASE -->
+  <section id="database" class="view">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">DATABASE</p>
+        <h1>የዳታቤዝ አስተዳደር</h1>
+        <p>All original tables remain available.</p>
+      </div>
+    </div>
+
+    <div class="db-layout">
+      <aside id="tableList" class="panel side-list"></aside>
+
+      <div class="panel">
+        <div id="tableHeader" style="padding:16px 16px 0">
+          <div class="empty">Select a table.</div>
+        </div>
+
+        <div id="tableToolbar" class="toolbar" style="display:none;padding:0 16px 12px">
+          <input id="tableSearch" placeholder="Search this table…">
+          <button data-action="new-row" id="newRowBtn" class="primary" style="display:none">＋ New row</button>
+        </div>
+
+        <div id="genericTable" class="table-wrap"></div>
+
+        <div id="tablePager" class="pager" style="display:none">
+          <button data-action="prev-table-page" id="prevTablePage">← Prev</button>
+          <span id="tablePagerLabel"></span>
+          <button data-action="next-table-page" id="nextTablePage">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel telegram-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Telegram notifications</h2>
+          <p>Send an announcement to the configured Telegram chat.</p>
+        </div>
+      </div>
+      <label for="telegramMessage">Message</label>
+      <textarea id="telegramMessage" rows="4" placeholder="Write the announcement to send…"></textarea>
+      <button class="primary" data-action="send-telegram">Send Telegram notification</button>
+      <p class="muted">Sending this message will post it to the real Telegram chat.</p>
+    </div>
+  </section>
+
+  <!-- IMPORT -->
+  <section id="import" class="view">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">IMPORT</p>
+        <h1>CSV ማስገቢያ</h1>
+        <p>Import a CSV as a new SQLite table while preserving the original tables.</p>
+      </div>
+    </div>
+    <div class="panel import-box">
+      <label>Table name<input id="importTable" value="ImportedData"></label>
+      <label>CSV file<textarea id="csvText" placeholder="Paste CSV content here…"></textarea></label>
+      <button class="primary" data-action="import-csv">CSV አስገባ</button>
+      <div id="importResult"></div>
+    </div>
+  </section>
+  <section id="signups" class="view">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">SIGNUPS</p>
+        <h1>Signup requests</h1>
+        <p id="signupCount">0 pending</p>
+      </div>
+      <button class="primary" data-action="invite-member">＋ Invite new member</button>
+    </div>
+    <div class="toolbar">
+      <select id="signupFilter">
+        <option value="pending">Pending</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="all">All</option>
+      </select>
+    </div>
+    <div class="panel table-wrap">
+      <table id="signupTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Full name</th><th>Phone</th>
+            <th>Submitted</th><th>Status</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<dialog id="adminLoginDialog" class="admin-dialog">
+  <form id="adminLoginForm">
+    <h2>Admin sign in</h2>
+    <label for="adminPassword">Admin password</label>
+    <input id="adminPassword" type="password" autocomplete="current-password" required>
+    <div class="admin-dialog-actions">
+      <button type="button" id="adminLoginCancel">Cancel</button>
+      <button type="submit" class="primary">Sign in</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="drawer" class="drawer">
+  <div class="drawer-inner">
+    <button class="close" data-action="close-drawer">×</button>
+    <div id="drawerContent"></div>
+  </div>
+</div>
+
+<script src="/portal.js"></script>
+</body>
+</html>

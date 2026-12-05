@@ -1,0 +1,523 @@
+﻿const $ = s => document.querySelector(s);
+const state = { member: null, mode: null, editable: [], readOnly: [] };
+
+function esc(v) {
+  return String(v ?? "").replace(
+    /[&<>'"]/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c])
+  );
+}
+
+function getAdminToken() {
+  try { return sessionStorage.getItem("adminToken") || ""; }
+  catch { return ""; }
+}
+
+async function api(url, opt = {}) {
+  opt.headers = { ...(opt.headers || {}) };
+  const token = getAdminToken();
+  if (token) opt.headers["X-Admin-Token"] = token;
+  opt.credentials = "same-origin";
+  const r = await fetch(url, opt);
+  const j = await r.json().catch(() => ({}));
+  const err = new Error(j.error || `Request failed (${r.status})`);
+  err.status = r.status;
+  if (!r.ok) throw err;
+  return j;
+}
+
+function toast(message, kind = "info", duration = 2800) {
+  let stack = $("#toastStack");
+  if (!stack) {
+    stack = document.createElement("div");
+    stack.id = "toastStack";
+    stack.className = "toast-stack";
+    document.body.appendChild(stack);
+  }
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  const icon = kind === "success" ? "✓" : kind === "error" ? "✗" : "ℹ";
+  el.innerHTML = `<span style="font-weight:700">${icon}</span><span>${esc(message)}</span>`;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.classList.add("removing");
+    setTimeout(() => el.remove(), 220);
+  }, duration);
+}
+
+const FIELD_LABELS = {
+  ContactNumber: "ስልክ ቁጥር · Phone",
+  Email: "ኢሜይል · Email",
+  Lives: "የሚኖርበት ቦታ · Country of residence",
+  CurrentKefleKetema: "አሁን ያሉበት ክፍለ ከተማ · Current kefle ketema",
+  CurrentWoreda: "አሁን ያለበት ወረዳ · Current woreda",
+  CurrentHouseNo: "የቤት ቁጥር · House number",
+  CurrentAddress: "አሁን ያለበት አድራሻ · Current address",
+  CondominiumAddress: "ኮንዶሚኒየም አድራሻ · Condominium address",
+  AbroadAddress: "የውጪ አድራሻ · Abroad address",
+  AbroadCity: "የውጪ ከተማ · Abroad city",
+  AbroadContactNumber: "የውጪ ስልክ · Abroad phone",
+  OccupationType: "የስራ አይነት · Occupation",
+  EducationStatus: "የትምህርት ደረጃ · Education",
+};
+
+const READ_ONLY_LABELS = {
+  MemberID: "የአባል ቁጥር · Member ID",
+  IDNumber: "መታወቂያ ቁጥር · ID number",
+  FullName: "ሙሉ ስም · Full name",
+  Gender: "ጾታ · Gender",
+  Age: "እድሜ · Age",
+  DateJoined: "የተመዘገበበት ቀን · Joined",
+  MemberStatus: "የአባል ሁኔታ · Status",
+  DeceasedStatus: "የሞት ሁኔታ · Deceased status",
+  DeceasedDate: "የሞት ቀን · Deceased date",
+  StatusDate: "የሁኔታ ቀን · Status date",
+};
+
+function renderLogin(prefillId = "") {
+  $("#profileCard").innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h1>የአባል መግቢያ · Member sign-in</h1>
+        <div class="meta">Enter your Member ID and password.</div>
+      </div>
+    </div>
+    <form id="loginForm" class="member-form" novalidate>
+      <label>የአባል ቁጥር · Member ID
+        <input name="memberId" value="${esc(prefillId)}" autocomplete="username" required>
+      </label>
+      <label>የመግቢያ ቃል · Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="profile-actions">
+        <button class="primary" type="submit">Sign in</button>
+        <button type="button" id="showActivate">First time? Activate your account →</button>
+      </div>
+    </form>
+    <div id="loginError" class="profile-error" style="display:none;margin-top:16px"></div>
+    <p class="muted" style="margin-top:18px;font-size:13px">
+      No password yet? You can activate your account above, or ask the
+      registry office for a temporary password.
+    </p>`;
+
+  const form = $("#loginForm");
+  const errBox = $("#loginError");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    errBox.style.display = "none";
+    const fd = new FormData(form);
+    try {
+      await api("/api/profile/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memberId: (fd.get("memberId") || "").trim(),
+          password: fd.get("password") || "",
+        }),
+      });
+      toast("Signed in", "success");
+      await load();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+    }
+  };
+  $("#showActivate").onclick = () => renderActivate(prefillId);
+}
+
+function renderActivate(prefillId = "") {
+  $("#profileCard").innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h1>አካውንትዎን ያስጀምሩ · Activate your account</h1>
+        <div class="meta">For first-time sign-in. Confirm your identity
+          with the phone number on file.</div>
+      </div>
+    </div>
+    <div class="profile-note">
+      Enter your Member ID and the phone number we have on file.
+      If you don't remember the full number, try the last 4 digits
+      (e.g. <b>7570</b> for 0911917570).
+    </div>
+    <form id="activateForm" class="member-form" novalidate autocomplete="off">
+      <label>የአባል ቁጥር · Member ID
+        <input type="text" name="memberId" value="${esc(prefillId)}"
+               autocomplete="off" required>
+      </label>
+      <label>ስልክ ቁጥር · Phone (or last 4 digits)
+        <input type="tel" name="phone" placeholder="0911917570 or 7570"
+               autocomplete="off" required>
+      </label>
+      <div class="profile-actions">
+        <button class="primary" type="submit">Verify &amp; continue</button>
+        <button type="button" id="backToLogin">← Back to password login</button>
+      </div>
+    </form>
+    <div id="activateError" class="profile-error" style="display:none;margin-top:16px"></div>`;
+
+  const form = $("#activateForm");
+  const errBox = $("#activateError");
+  $("#backToLogin").onclick = () => renderLogin(prefillId);
+
+  form.onsubmit = async e => {
+    e.preventDefault();
+    errBox.style.display = "none";
+
+    const memberIdEl = form.querySelector('input[name="memberId"]');
+    const phoneEl = form.querySelector('input[name="phone"]');
+    const memberId = memberIdEl ? memberIdEl.value.trim() : "";
+    const phone = phoneEl ? phoneEl.value.trim() : "";
+
+    if (!memberId) {
+      errBox.textContent = "Please enter your Member ID.";
+      errBox.style.display = "block";
+      memberIdEl && memberIdEl.focus();
+      return;
+    }
+    if (!phone) {
+      errBox.textContent = "Please enter your phone number or its last 4 digits.";
+      errBox.style.display = "block";
+      phoneEl && phoneEl.focus();
+      return;
+    }
+
+    try {
+      const d = await api("/api/profile/self-activate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberId: memberId, phone: phone }),
+      });
+      toast(`Welcome, ${d.fullName}`, "success");
+      renderActivatePassword(d.memberId, d.fullName, d.token);
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+    }
+  };
+}
+
+function renderActivatePassword(memberId, fullName, token) {
+  $("#profileCard").innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h1>የመግቢያ ቃል ይምረጡ · Set your password</h1>
+        <div class="meta">Welcome, <b>${esc(fullName)}</b> (${esc(memberId)}).
+          Choose a password — at least 8 characters.</div>
+      </div>
+    </div>
+    <form id="activatePwForm" class="member-form" novalidate>
+      <label>New password (min 8 characters)
+        <input name="password" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label>Confirm password
+        <input name="confirm" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <div class="profile-actions">
+        <button class="primary" type="submit">Set password &amp; sign in</button>
+      </div>
+    </form>
+    <div id="activatePwError" class="profile-error" style="display:none;margin-top:16px"></div>`;
+
+  const form = $("#activatePwForm");
+  const errBox = $("#activatePwError");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    errBox.style.display = "none";
+    const fd = new FormData(form);
+    const pw = fd.get("password") || "";
+    const confirm = fd.get("confirm") || "";
+    if (pw !== confirm) {
+      errBox.textContent = "Passwords do not match.";
+      errBox.style.display = "block";
+      return;
+    }
+    try {
+      await api("/api/profile/self-activate/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password: pw }),
+      });
+      toast("Password set. Welcome!", "success");
+      await load();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+    }
+  };
+}
+
+async function loadSetupView(token) {
+  const card = $("#profileCard");
+  card.innerHTML = `<p class="muted">Verifying your setup link…</p>`;
+  try {
+    const d = await api(
+      `/api/profile/setup/verify?token=${encodeURIComponent(token)}`
+    );
+    renderSetupPassword(d.memberId, d.fullName, token);
+  } catch (err) {
+    card.innerHTML = `
+      <div class="profile-error">
+        <b>This link can't be used.</b><br>
+        ${esc(err.message)}<br><br>
+        <a href="/profile.html">Go to the normal login page</a>
+      </div>`;
+  }
+}
+
+function renderSetupPassword(memberId, fullName, token) {
+  $("#profileCard").innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h1>የመግቢያ ቃል ይምረጡ · Set your password</h1>
+        <div class="meta">Welcome, <b>${esc(fullName)}</b> (${esc(memberId)}).
+          Choose a password you'll remember — at least 8 characters.</div>
+      </div>
+    </div>
+    <div class="profile-note">
+      Once you set your password, you can sign in any time at
+      <code>/profile.html</code> using your Member ID and password.
+    </div>
+    <form id="setupPwForm" class="member-form" novalidate>
+      <label>New password (min 8 characters)
+        <input name="password" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label>Confirm password
+        <input name="confirm" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <div class="profile-actions">
+        <button class="primary" type="submit">Set password &amp; sign in</button>
+      </div>
+    </form>
+    <div id="setupPwError" class="profile-error" style="display:none;margin-top:16px"></div>`;
+
+  const form = $("#setupPwForm");
+  const errBox = $("#setupPwError");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    errBox.style.display = "none";
+    const fd = new FormData(form);
+    const pw = fd.get("password") || "";
+    const confirm = fd.get("confirm") || "";
+    if (pw !== confirm) {
+      errBox.textContent = "Passwords do not match.";
+      errBox.style.display = "block";
+      return;
+    }
+    try {
+      await api("/api/profile/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password: pw }),
+      });
+      toast("Password set. Welcome!", "success");
+      history.replaceState(null, "", "/profile.html");
+      await load();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = "block";
+    }
+  };
+}
+
+function render(member, editable) {
+  const isMember = state.mode === "token" || state.mode === "cookie";
+  const badge = isMember
+    ? `<span class="profile-badge badge-member">MEMBER · SELF-SERVICE</span>`
+    : `<span class="profile-badge badge-admin">STAFF · ADMIN MODE</span>`;
+
+  const readOnlyEntries = Object.keys(READ_ONLY_LABELS)
+    .filter(k => member[k] !== undefined && member[k] !== null && member[k] !== "")
+    .map(k => `<div class="readonly-item">
+        <small>${esc(READ_ONLY_LABELS[k])}</small>
+        <b>${esc(member[k])}</b>
+      </div>`).join("");
+
+  const fieldsHtml = editable.map(name => {
+    const label = FIELD_LABELS[name] || name;
+    const value = member[name] ?? "";
+    return `<label>${esc(label)}
+      <input name="${esc(name)}" value="${esc(value)}"
+             data-original="${esc(value)}">
+    </label>`;
+  }).join("");
+
+  const notice = isMember
+    ? `<div class="profile-note">
+         ይህን ቅጽ በመጠቀም የእርስዎን የመገኛ መረጃ ማሻሻል ይችላሉ።
+         ሌሎች መረጃዎች በቢሮ ብቻ ይሻሻላሉ።<br>
+         You can update your contact details below.
+         Other fields are managed by registry staff.
+       </div>`
+    : `<div class="profile-note">
+         Staff mode: you are editing this member's record as an administrator.
+       </div>`;
+
+  const logoutBtn = state.mode === "cookie"
+    ? `<div class="profile-actions" style="border-top:0;padding-top:0;margin-top:0">
+         <button type="button" id="logoutBtn" style="margin-left:auto">Sign out</button>
+       </div>`
+    : "";
+
+  $("#profileCard").innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h1>${esc(member.FullName || member.MemberID)}</h1>
+        <div class="meta">
+          ${esc(member.MemberID)}
+          ${member.Gender ? ` · ${esc(member.Gender)}` : ""}
+          ${member.Age ? ` · ${esc(member.Age)}` : ""}
+        </div>
+      </div>
+      ${badge}
+    </div>
+    ${logoutBtn}
+    ${notice}
+    ${readOnlyEntries ? `<div class="profile-section">
+        <h2>Registry information (read-only)</h2>
+        <div class="readonly-grid">${readOnlyEntries}</div>
+      </div>` : ""}
+    <div class="profile-section">
+      <h2>${isMember ? "Your information" : "Editable information"}</h2>
+      <form id="profileForm" class="member-form" novalidate>
+        ${fieldsHtml}
+        <div class="profile-actions">
+          <button class="primary" type="submit" disabled>Save changes</button>
+          <button type="button" id="resetBtn" disabled>Reset</button>
+        </div>
+      </form>
+    </div>`;
+
+  bindForm(member);
+  if (state.mode === "cookie") renderChangePassword();
+
+  const logout = $("#logoutBtn");
+  if (logout) {
+    logout.onclick = async () => {
+      try { await api("/api/profile/logout", { method: "POST" }); } catch {}
+      state.member = null;
+      state.mode = null;
+      await load();
+    };
+  }
+}
+
+function renderChangePassword() {
+  $("#profileCard").insertAdjacentHTML("beforeend", `
+    <div class="profile-section" id="changePwSection">
+      <h2>Change password</h2>
+      <form id="changePwForm" class="member-form" novalidate>
+        <label>Current password
+          <input name="currentPassword" type="password" autocomplete="current-password" required>
+        </label>
+        <label>New password (min 8 characters)
+          <input name="password" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <div class="profile-actions">
+          <button class="primary" type="submit">Update password</button>
+        </div>
+      </form>
+    </div>`);
+  const form = $("#changePwForm");
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    try {
+      await api("/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: fd.get("currentPassword") || "",
+          password: fd.get("password") || "",
+        }),
+      });
+      toast("Password updated", "success");
+      form.reset();
+    } catch (err) {
+      toast(err.message, "error", 4500);
+    }
+  };
+}
+
+function bindForm(member) {
+  const form = $("#profileForm");
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const resetBtn = $("#resetBtn");
+  const isDirty = () => {
+    for (const i of form.querySelectorAll("input")) {
+      if (i.value.trim() !== (i.dataset.original ?? "")) return true;
+    }
+    return false;
+  };
+  const syncButtons = () => {
+    const d = isDirty();
+    submitBtn.disabled = !d;
+    resetBtn.disabled = !d;
+  };
+  form.addEventListener("input", syncButtons);
+  resetBtn.addEventListener("click", () => {
+    form.querySelectorAll("input").forEach(i => {
+      i.value = i.dataset.original ?? "";
+    });
+    syncButtons();
+  });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (submitBtn.classList.contains("saving")) return;
+    const payload = {};
+    form.querySelectorAll("input").forEach(i => {
+      const v = i.value.trim();
+      if (v !== (i.dataset.original ?? "")) payload[i.name] = v;
+    });
+    if (!Object.keys(payload).length) {
+      toast("No changes to save.", "info");
+      return;
+    }
+    submitBtn.classList.add("saving");
+    submitBtn.disabled = true;
+    try {
+      await api(`/api/profile${location.search || ""}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      toast("Profile saved", "success");
+      await load();
+    } catch (err) {
+      toast(err.message, "error", 4500);
+      submitBtn.classList.remove("saving");
+      syncButtons();
+    }
+  };
+}
+
+async function load() {
+  const card = $("#profileCard");
+  const params = new URLSearchParams(location.search);
+  const setupToken = params.get("setup");
+  if (setupToken) return loadSetupView(setupToken);
+
+  try {
+    const d = await api(`/api/profile${location.search || ""}`);
+    state.member = d.member;
+    state.mode = d.mode;
+    state.editable = d.editable_fields;
+    state.readOnly = d.read_only_fields;
+    render(d.member, d.editable_fields);
+  } catch (err) {
+    if (err.status === 401 && !params.get("token")) {
+      renderLogin(params.get("member") || "");
+      return;
+    }
+    card.innerHTML = `
+      <div class="profile-error">
+        <b>Unable to load profile.</b><br>
+        ${esc(err.message)}<br><br>
+        <span class="muted">
+          If you followed a link, it may have expired.
+          Ask the registry office for a new one.
+        </span>
+      </div>`;
+  }
+}
+
+load();

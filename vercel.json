@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "builds": [
+    { "src": "public/**", "use": "@vercel/static" },
+    { "src": "main.py", "use": "@vercel/python" }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/main.py" },
+    { "src": "/portal", "dest": "/public/portal.html" },
+    { "src": "/(.*)", "dest": "/public/$1" },
+    { "src": "/(.*)", "dest": "/main.py" }
+  ]
+}

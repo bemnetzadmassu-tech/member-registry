@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#214c40">
+<meta http-equiv="refresh" content="0;url=/profile.html">
+<title>የአባል መገለጫ · Member Profile</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/portal.css">
+<link rel="stylesheet" href="/enhancements.css">
+<style>
+  .member-profile-wrap { max-width: 900px; margin: 0 auto; padding: 34px 20px; }
+  .member-profile-card { background: var(--card); border: 1px solid var(--line);
+                         border-radius: 16px; padding: 28px; }
+  .member-profile-header { display: flex; justify-content: space-between;
+                           align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+  .member-profile-header h1 { margin: 0 0 8px; font-size: 28px; }
+  .member-profile-header p { color: var(--muted); margin: 0; line-height: 1.6; }
+  .member-profile-badge { background: #e6f3e8; color: #1f5a34;
+                          border-radius: 999px; padding: 6px 11px;
+                          font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .member-profile-grid { display: grid; grid-template-columns: repeat(2, 1fr);
+                         gap: 10px; margin-top: 24px; }
+  .member-profile-item { background: #f6f1e9; border-radius: 8px; padding: 12px; }
+  .member-profile-item small { display: block; color: var(--muted); font-size: 10px;
+                               text-transform: uppercase; letter-spacing: .06em; }
+  .member-profile-item b { display: block; font-weight: 600; margin-top: 4px;
+                           overflow-wrap: anywhere; }
+  .member-profile-actions { display: flex; flex-wrap: wrap; gap: 10px;
+                            margin-top: 24px; padding-top: 18px;
+                            border-top: 1px solid var(--line); }
+  .member-profile-error { background: #f8e2e0; border: 1px solid #e8c0bc;
+                          border-radius: 10px; padding: 16px; color: #7a2a2a; }
+  @media (max-width: 600px) {
+    .member-profile-wrap { padding: 18px 12px; }
+    .member-profile-card { padding: 20px; }
+    .member-profile-header { flex-direction: column; }
+    .member-profile-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main class="member-profile-wrap">
+  <p class="eyebrow" style="margin-bottom:10px">MEMBER REGISTRY</p>
+  <section class="member-profile-card" id="memberProfileCard" aria-live="polite">
+    <p class="muted">Loading your profile…</p>
+  </section>
+</main>
+<script src="/pwa.js"></script>
+<script src="/member-profile.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#214c40">
+<title>የአባል መገለጫ · Member Profile</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/portal.css">
+<link rel="stylesheet" href="/enhancements.css">
+<style>
+  .profile-wrap { max-width: 1080px; margin: 0 auto; padding: 34px 20px; }
+  .profile-card { background: var(--card); border: 1px solid var(--line);
+                  border-radius: 16px; padding: 28px; }
+  .profile-header { display: flex; justify-content: space-between;
+                    align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+  .profile-header h1 { margin: 0 0 6px; font-size: 28px; }
+  .profile-header .meta { color: var(--muted); font-size: 13px; }
+  .profile-badge { display: inline-block; padding: 4px 10px; border-radius: 999px;
+                   font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+  .badge-admin { background: #eee8df; color: var(--ink); }
+  .badge-member { background: #e6f3e8; color: #1f5a34; }
+  .profile-section { margin-top: 26px; }
+  .profile-section h2 { font-size: 13px; text-transform: uppercase;
+                        letter-spacing: .1em; color: var(--muted);
+                        margin: 0 0 12px; }
+  .readonly-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .readonly-item { background: #f6f1e9; border-radius: 8px; padding: 10px 12px; }
+  .readonly-item small { display: block; color: var(--muted); font-size: 10px;
+                         text-transform: uppercase; letter-spacing: .06em; }
+  .readonly-item b { display: block; font-weight: 600; margin-top: 3px; }
+  .profile-actions { display: flex; gap: 10px; margin-top: 22px;
+                     position: sticky; bottom: 0; background: var(--card);
+                     padding: 14px 0 0; border-top: 1px solid var(--line); }
+  .profile-actions .primary:disabled { opacity: .5; cursor: not-allowed; }
+  .profile-note { background: #fff8e6; border: 1px solid #e8d9b0;
+                  border-radius: 10px; padding: 12px 14px; margin-bottom: 20px;
+                  font-size: 13px; color: #6b5317; }
+  .profile-error { background: #f8e2e0; border: 1px solid #e8c0bc;
+                   border-radius: 10px; padding: 14px; color: #7a2a2a; }
+  .profile-success { background: #e6f3e8; border: 1px solid #b8d8bf;
+                     border-radius: 10px; padding: 14px; color: #1f5a34;
+                     margin-bottom: 18px; }
+  .member-dashboard { display: grid; gap: 24px; }
+  .dashboard-hero { display: flex; justify-content: space-between;
+                    align-items: flex-start; gap: 20px; color: #fff8ef;
+                    background: linear-gradient(120deg, #28211a, #493523);
+                    border-radius: 14px; padding: 28px; }
+  .dashboard-hero .eyebrow { color: #d9b477; margin-bottom: 6px; }
+  .dashboard-hero h1 { font-size: clamp(24px, 4vw, 36px); margin: 0 0 8px; }
+  .dashboard-hero p:last-child { color: #dfd4c8; margin: 0; }
+  .dashboard-section { border: 1px solid var(--line); border-radius: 14px;
+                       padding: 22px; background: #fff; }
+  .dashboard-section-heading { display: flex; justify-content: space-between;
+                                align-items: flex-start; gap: 16px;
+                                margin-bottom: 16px; }
+  .dashboard-section h2 { margin: 0 0 6px; font-size: 15px; }
+  .dashboard-section p { color: var(--muted); font-size: 13px; margin: 0; }
+  .dashboard-grid { display: grid; grid-template-columns: repeat(3, 1fr);
+                    gap: 12px; }
+  .dashboard-stat { background: #f6f1e9; border-radius: 10px; padding: 14px; }
+  .dashboard-stat small { display: block; color: var(--muted); font-size: 11px; }
+  .dashboard-stat b { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+  .dashboard-home-link { color: var(--accent); font-size: 13px; font-weight: 700; }
+  .dashboard-links { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .dashboard-links a { display: grid; gap: 4px; background: #faf7f2;
+                       border: 1px solid var(--line); border-radius: 10px;
+                       padding: 14px; text-decoration: none; }
+  .dashboard-links a:hover { border-color: var(--accent); }
+  .dashboard-links span { color: var(--muted); font-size: 12px; }
+  .dashboard-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .dashboard-actions button { padding: 10px 14px; border: 1px solid var(--line);
+                              border-radius: 9px; background: #fff; }
+  .dashboard-actions button.primary { background: var(--accent); color: #fff; }
+  .dashboard-actions button:disabled { opacity: .5; cursor: not-allowed; }
+  @media (max-width: 600px) {
+    .readonly-grid { grid-template-columns: 1fr; }
+    .profile-header { flex-direction: column; }
+    .dashboard-hero { flex-direction: column; padding: 22px; }
+    .dashboard-section { padding: 16px; }
+    .dashboard-section-heading { flex-direction: column; }
+    .dashboard-grid, .dashboard-links { grid-template-columns: 1fr; }
+    .dashboard-actions { flex-direction: column; }
+    .dashboard-actions button { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="profile-wrap">
+  <p class="eyebrow" style="margin-bottom:10px">MEMBER REGISTRY</p>
+  <div class="profile-card" id="profileCard">
+    <p class="muted">Loading profile…</p>
+  </div>
+</div>
+
+<div id="toastStack" class="toast-stack"></div>
+
+<script src="/pwa.js"></script>
+<script src="/profile.js"></script>
+</body>
+</html>

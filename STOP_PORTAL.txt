@@ -1,0 +1,2 @@
+To stop the portal, return to the black command window and press Ctrl+C.
+Your data remains in data\members.db.

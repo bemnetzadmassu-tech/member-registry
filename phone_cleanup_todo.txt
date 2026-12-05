@@ -1,0 +1,5 @@
+Members with unparseable phone numbers (manual fix needed):
+
+BU-136	'09111806'
+BU-197	'09349726'
+BU-208	'091001258'
