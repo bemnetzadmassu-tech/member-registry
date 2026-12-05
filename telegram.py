@@ -1,45 +1,25 @@
 # telegram.py
+# Full secure linking flow:
+#   1. User types first + middle name
+#   2. If multiple matches → ask for last name
+#   3. If phone in DB → confirm with last 4 digits
+#   4. If phone missing → ask them to enter it (saved to DB)
+#   5. On success → link TelegramChatId, generate 6-digit ProfileToken
+
 import re
+import secrets
 import telegramtemplates as tg
 
 
-def _normalize_amharic(text):
-    """
-    Collapses common Amharic fidel variants into a canonical form
-    so that slightly different spellings can still match.
-    """
-    if not text:
-        return ""
-    # Map visually similar/different fidel variations to a single character
-    mapping = {
-        "ኣ": "አ", "ዐ": "አ", "ዓ": "አ",  # a-variants
-        "ሃ": "ሀ", "ሐ": "ሀ", "ኀ": "ሀ", "ኻ": "ሀ", "ኃ": "ሀ",  # ha-variants
-        "ሠ": "ሰ",  # sa-variants
-        "ፀ": "ጸ", "ፃ": "ጸ", "ፄ": "ጸ", "ፅ": "ጸ", "ፆ": "ጸ",  # tsa-variants
-        "ጸ": "ጸ",
-        "ዟ": "ዘ", "ዠ": "ዘ",  # za-variants
-        "ጨ": "ቸ",  # cha-variants
-        "ጪ": "ቺ", "ጭ": "ቺ", "ጮ": "ቺ", "ጯ": "ቺ",  # chi-variants
-        "ኘ": "ነ", "ኙ": "ኑ", "ኚ": "ኒ", "ኛ": "ና", "ኜ": "ኔ", "ኝ": "ን", "ኞ": "ኖ",  # nya-variants
-    }
-    result = []
-    for ch in text:
-        result.append(mapping.get(ch, ch))
-    return "".join(result)
+def _generate_token():
+    return f"{secrets.randbelow(900000) + 100000}"
 
 
 def handle_update(update, get_conn):
-    """
-    Processes a Telegram update.
-    - update: the raw JSON dict from Telegram's webhook
-    - get_conn: the database connection factory from app.py
-    Returns a dict, always {"ok": True} for Telegram to acknowledge receipt.
-    """
     message = update.get("message", {})
-    
     if not message:
         return {"ok": True}
-        
+
     chat_id = message.get("chat", {}).get("id")
     chat_type = message.get("chat", {}).get("type", "private")
     text = (message.get("text") or "").strip()
@@ -47,141 +27,308 @@ def handle_update(update, get_conn):
     if not chat_id or not text:
         return {"ok": True}
 
-    # ---------------------------------------------------------
-    # 1. Handle /start
-    # ---------------------------------------------------------
     if text.startswith("/start"):
-        # Group chat: send them to private
         if chat_type in ["group", "supergroup"]:
             tg.send_telegram_message(
                 chat_id,
-                "👋 እባክዎ የግል መልእክት ለመላክ ቦቱን በግል ይጫኑ (Please message me privately to link your account).\n"
+                "👋 እባክዎ የግል መልእክት ለመላክ ቦቱን በግል ይጫኑ።\n"
                 f"👉 https://t.me/MyMemberedirBot_bot?start=hello"
             )
             return {"ok": True}
 
-        # Private chat: send welcome
+        conn = get_conn()
+        try:
+            conn.execute(
+                "DELETE FROM pending_verifications WHERE TelegramID = ?",
+                (str(chat_id),)
+            )
+        finally:
+            conn.close()
+
         tg.send_telegram_message(
             chat_id,
-            "👋 <b>Welcome to the Edir Bot!</b>\n\n"
-            "To find and link your account, please reply with your <b>Full Name</b> "
-            "(First and Last Name, in Amharic, e.g., <code>አበበ በቀለ</code>).\n\n"
-            "If you know your Member ID, you can also type it (e.g., <code>BU-036</code>)."
+            "👋 <b>እንኳን ደህና መጡ!</b>\n\n"
+            "ለመጀመር እባክዎ <b>የመጀመሪያ እና የአባት ስምዎን</b> ይጻፉ "
+            "(ለምሳሌ፡ <code>ኢሳያስ አድማሱ</code>)።\n\n"
+            "Please type your <b>first and middle/father name</b>."
         )
         return {"ok": True}
 
-    # ---------------------------------------------------------
-    # 2. Ignore non-start text in groups (prevent spam)
-    # ---------------------------------------------------------
     if chat_type in ["group", "supergroup"]:
         return {"ok": True}
 
-    # ---------------------------------------------------------
-    # 3. Search logic (Private chat only)
-    # ---------------------------------------------------------
-    return _search_and_link(chat_id, text, get_conn)
+    return _process_private_message(chat_id, text, get_conn)
 
 
-def _link_by_id(chat_id, member_id, get_conn):
-    """Links a user by their exact Member ID."""
+def _process_private_message(chat_id, text, get_conn):
     conn = get_conn()
     try:
-        member = conn.execute(
-            "SELECT FullName FROM Members WHERE MemberID = ?", (member_id,)
+        pending = conn.execute(
+            "SELECT MemberID, Stage FROM pending_verifications "
+            "WHERE TelegramID = ? AND ExpiresAt > datetime('now')",
+            (str(chat_id),)
         ).rows
-        if member:
-            conn.execute(
-                "UPDATE Members SET TelegramChatId = ? WHERE MemberID = ?",
-                (str(chat_id), member_id)
-            )
+
+        if pending:
+            target, stage = pending[0]
+            if stage == "awaiting_lastname":
+                return _handle_lastname(chat_id, text, target, get_conn)
+            if stage == "awaiting_phone":
+                return _handle_phone(chat_id, text, target, get_conn)
+            if stage == "awaiting_phone_confirm":
+                return _handle_phone_confirm(chat_id, text, target, get_conn)
+
+        return _handle_name_search(chat_id, text, get_conn)
+    finally:
+        conn.close()
+
+
+def _handle_name_search(chat_id, text, get_conn):
+    clean = text.strip()
+    if not clean:
+        tg.send_telegram_message(chat_id, "❌ እባክዎ ስምዎን ይጻፉ።")
+        return {"ok": True}
+
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT MemberID, FullName, TelegramChatId, ContactNumber "
+            "FROM Members WHERE FullName LIKE ?",
+            (f"%{clean}%",)
+        ).rows
+
+        print(f"[Search] Input: '{clean}' | Found: {len(rows)}", flush=True)
+
+        if not rows:
             tg.send_telegram_message(
                 chat_id,
-                f"✅ <b>ተገናኝቷል! (Linked!)</b>\n\n"
-                f"መለያዎ ከ <b>{member[0][0]}</b> ጋር ተገናኝቷል (ID: {member_id}).\n"
-                f"Your account is now linked to <b>{member[0][0]}</b>."
+                "❌ ስም አልተገኘም። እባክዎ /start ይጫኑ እና እንደገና ይሞክሩ።"
+            )
+            return {"ok": True}
+
+        if len(rows) == 1:
+            return _proceed_to_verification(chat_id, rows[0], get_conn)
+
+        conn.execute(
+            "INSERT OR REPLACE INTO pending_verifications "
+            "(TelegramID, MemberID, Stage, ExpiresAt) "
+            "VALUES (?, ?, 'awaiting_lastname', datetime('now', '+15 minutes'))",
+            (str(chat_id), clean)
+        )
+        tg.send_telegram_message(
+            chat_id,
+            f"🔍 በዚህ ስም <b>{len(rows)}</b> አባላት ተገኝተዋል።\n\n"
+            "ለመለየት እባክዎ <b>የአያት ስምዎን</b> (የመጨረሻ ስም) ይጻፉ።\n\n"
+            "We found multiple members with that name. "
+            "Please type your <b>last name</b>."
+        )
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+def _handle_lastname(chat_id, text, previous_name, get_conn):
+    if not previous_name:
+        tg.send_telegram_message(chat_id, "❌ ስህተት። እባክዎ /start ይጫኑ።")
+        return {"ok": True}
+
+    conn = get_conn()
+    try:
+        full = f"{previous_name} {text.strip()}".strip()
+        rows = conn.execute(
+            "SELECT MemberID, FullName, TelegramChatId, ContactNumber "
+            "FROM Members WHERE FullName LIKE ?",
+            (f"%{full}%",)
+        ).rows
+        if not rows:
+            rows = conn.execute(
+                "SELECT MemberID, FullName, TelegramChatId, ContactNumber "
+                "FROM Members WHERE FullName LIKE ?",
+                (f"%{text.strip()}%",)
+            ).rows
+
+        if len(rows) == 1:
+            conn.execute(
+                "DELETE FROM pending_verifications WHERE TelegramID = ?",
+                (str(chat_id),)
+            )
+            return _proceed_to_verification(chat_id, rows[0], get_conn)
+
+        conn.execute(
+            "DELETE FROM pending_verifications WHERE TelegramID = ?",
+            (str(chat_id),)
+        )
+        if not rows:
+            tg.send_telegram_message(
+                chat_id, "❌ ስም አልተገኘም። እባክዎ /start ይጫኑ።"
             )
         else:
             tg.send_telegram_message(
                 chat_id,
-                "❌ Member ID not found. Please check your ID and try again."
+                "❌ አሁንም ብዙ አባላት ተገኝተዋል። እባክዎ የመመዝገቢያ ቢሮን ያግኙ።"
             )
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+def _proceed_to_verification(chat_id, member_row, get_conn):
+    member_id, full_name, existing_tg, db_phone = member_row
+
+    if existing_tg and str(existing_tg) != str(chat_id):
+        tg.send_telegram_message(
+            chat_id,
+            f"⚠️ <b>ተቆልፏል (Locked)</b>\n\n"
+            f"መለያው ({full_name}) አስቀድሞ ከሌላ የቴሌግራም አካውንት ጋር ተገናኝቷል።\n"
+            f"እባክዎ የመመዝገቢያ ቢሮን ያግኙ።"
+        )
+        return {"ok": True}
+
+    if existing_tg and str(existing_tg) == str(chat_id):
+        conn = get_conn()
+        try:
+            t = conn.execute(
+                "SELECT ProfileToken FROM Members WHERE MemberID = ?",
+                (member_id,)
+            ).rows
+            token = t[0][0] if t and t[0][0] else "(no token)"
+        finally:
+            conn.close()
+        tg.send_telegram_message(
+            chat_id,
+            f"✅ አስቀድመው ተገናኝተዋል!\n\n"
+            f"👤 {full_name}\n"
+            f"🆔 <b>Member ID:</b> <code>{member_id}</code>\n"
+            f"🔑 <b>Token:</b> <code>{token}</code>"
+        )
+        return {"ok": True}
+
+    conn = get_conn()
+    try:
+        if not db_phone or not str(db_phone).strip():
+            conn.execute(
+                "INSERT OR REPLACE INTO pending_verifications "
+                "(TelegramID, MemberID, Stage, ExpiresAt) "
+                "VALUES (?, ?, 'awaiting_phone', datetime('now', '+15 minutes'))",
+                (str(chat_id), member_id)
+            )
+            tg.send_telegram_message(
+                chat_id,
+                f"🔍 እርስዎ <b>{full_name}</b> ነዎት?\n\n"
+                f"በዳታቤዝ ውስጥ ስልክ ቁጥር የለም። እባክዎ <b>የስልክ ቁጥርዎን</b> ይጻፉ "
+                f"(ለምሳሌ፡ 0911223344)።"
+            )
+        else:
+            conn.execute(
+                "INSERT OR REPLACE INTO pending_verifications "
+                "(TelegramID, MemberID, Stage, ExpiresAt) "
+                "VALUES (?, ?, 'awaiting_phone_confirm', datetime('now', '+15 minutes'))",
+                (str(chat_id), member_id)
+            )
+            tg.send_telegram_message(
+                chat_id,
+                f"🔍 እርስዎ <b>{full_name}</b> ነዎት?\n\n"
+                f"ለደህንነት እባክዎ <b>የመጨረሻዎቹ 4 አሃዞች</b> ይጻፉ።"
+            )
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+def _handle_phone(chat_id, text, member_id, get_conn):
+    cleaned = re.sub(r"\D", "", text)
+    if len(cleaned) < 9:
+        tg.send_telegram_message(
+            chat_id, "❌ ልክ ያልሆነ ስልክ ቁጥር። እባክዎ ቢያንስ 9 አሃዞችን ይጻፉ።"
+        )
+        return {"ok": True}
+    if cleaned.startswith("251"):
+        cleaned = "0" + cleaned[3:]
+
+    token = _generate_token()
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "SELECT TelegramChatId FROM Members WHERE MemberID = ?",
+            (member_id,)
+        ).rows
+        if cur and cur[0][0] and str(cur[0][0]) != str(chat_id):
+            conn.execute(
+                "DELETE FROM pending_verifications WHERE TelegramID = ?",
+                (str(chat_id),)
+            )
+            tg.send_telegram_message(chat_id, "⚠️ ተቆልፏል።")
+            return {"ok": True}
+
+        conn.execute(
+            "UPDATE Members SET ContactNumber = ?, TelegramChatId = ?, "
+            "ProfileToken = ? WHERE MemberID = ?",
+            (cleaned, str(chat_id), token, member_id)
+        )
+        conn.execute(
+            "DELETE FROM pending_verifications WHERE TelegramID = ?",
+            (str(chat_id),)
+        )
+        m = conn.execute(
+            "SELECT FullName FROM Members WHERE MemberID = ?",
+            (member_id,)
+        ).rows[0]
+        tg.send_telegram_message(
+            chat_id,
+            f"✅ <b>ተመዝግቧል እና ተገናኝቷል!</b>\n\n"
+            f"👤 {m[0]}\n"
+            f"📞 {cleaned}\n"
+            f"🆔 <b>Member ID:</b> <code>{member_id}</code>\n"
+            f"🔑 <b>Token:</b> <code>{token}</code>\n\n"
+            f"⚠️ <b>ይህን ቁጥር ያስታውሱ።</b>"
+        )
     finally:
         conn.close()
     return {"ok": True}
 
 
-def _search_and_link(chat_id, text, get_conn):
-    """Searches by Member ID or Amharic Full Name and links the account."""
+def _handle_phone_confirm(chat_id, text, member_id, get_conn):
+    cleaned = re.sub(r"\D", "", text)
+    if len(cleaned) < 4:
+        tg.send_telegram_message(chat_id, "❌ እባክዎ የመጨረሻዎቹ 4 አሃዞችን ይጻፉ።")
+        return {"ok": True}
+
     conn = get_conn()
     try:
-        clean_text = text.strip()
-        members = []
+        rows = conn.execute(
+            "SELECT FullName, ContactNumber FROM Members WHERE MemberID = ?",
+            (member_id,)
+        ).rows
+        if not rows:
+            tg.send_telegram_message(chat_id, "❌ ስህተት። እባክዎ /start ይጫኑ።")
+            return {"ok": True}
+        full_name, db_phone = rows[0]
+        db_digits = re.sub(r"\D", "", str(db_phone or ""))
 
-        # A. Member ID
-        if clean_text.upper().startswith("BU-"):
-            members = conn.execute(
-                "SELECT MemberID, FullName FROM Members WHERE UPPER(MemberID) = ?",
-                (clean_text.upper(),)
-            ).rows
-
-        # B. Full Name — try exact substring first
-        else:
-            members = conn.execute(
-                "SELECT MemberID, FullName FROM Members WHERE FullName LIKE ?",
-                (f"%{clean_text}%",)
-            ).rows
-
-            # If no match and the input has multiple words, try each word separately
-            if not members and " " in clean_text:
-                for word in clean_text.split():
-                    if len(word) >= 2:
-                        members = conn.execute(
-                            "SELECT MemberID, FullName FROM Members WHERE FullName LIKE ?",
-                            (f"%{word}%",)
-                        ).rows
-                        if members:
-                            break
-
-        print(f"[Bot Search] Input: '{clean_text}' | Found: {len(members)}", flush=True)
-
-        if not members:
+        if len(db_digits) < 4 or db_digits[-4:] != cleaned[-4:]:
             tg.send_telegram_message(
                 chat_id,
-                "❌ <b>ስም አልተገኘም (Name not found)</b>\n\n"
-                "እባክዎ ሙሉ ስምዎን በ<b>አማርኛ</b> ይጻፉ (ለምሳሌ፡ <code>አበበ በቀለ</code>)።\n"
-                "ወይም የአባልነት ቁጥርዎን ይጻፉ (ለምሳሌ፡ <code>BU-036</code>)።"
+                "❌ ቁጥሩ አልተመሳሰለም። እባክዎ እንደገና ይሞክሩ።"
             )
             return {"ok": True}
 
-        if len(members) == 1:
-            member_id, full_name = members[0]
-            conn.execute(
-                "UPDATE Members SET TelegramChatId = ? WHERE MemberID = ?",
-                (str(chat_id), member_id)
-            )
-            tg.send_telegram_message(
-                chat_id,
-                f"🔍 <b>ተገኝተዋል! (Found you!)</b>\n\n"
-                f"👤 <b>ስም:</b> {full_name}\n"
-                f"🆔 <b>የአባልነት ቁጥር:</b> <code>{member_id}</code>\n\n"
-                f"ቴሌግራምዎ ከዚህ መገለጫ ጋር ተገናኝቷል።"
-            )
-        else:
-            msg = (
-                "🔍 <b>ብዙ አባላት ተገኝተዋል (Multiple members found)</b>\n\n"
-                "እባክዎ የእርስዎን <b>የአባልነት ቁጥር</b> ይምረጡ እና ይጻፉ፡\n\n"
-            )
-            for m in members[:10]:
-                msg += f"• <code>{m[0]}</code> — {m[1]}\n"
-            if len(members) > 10:
-                msg += f"\n<i>...እና ሌሎች {len(members) - 10}።</i>"
-            tg.send_telegram_message(chat_id, msg)
-
-    except Exception as e:
-        print(f"[Bot Search] Error: {e}", flush=True)
+        token = _generate_token()
+        conn.execute(
+            "UPDATE Members SET TelegramChatId = ?, ProfileToken = ? "
+            "WHERE MemberID = ?",
+            (str(chat_id), token, member_id)
+        )
+        conn.execute(
+            "DELETE FROM pending_verifications WHERE TelegramID = ?",
+            (str(chat_id),)
+        )
         tg.send_telegram_message(
             chat_id,
-            "⚠️ ስህተት ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። (An error occurred. Please try again.)"
+            f"✅ <b>ተረጋግጧል!</b>\n\n"
+            f"👤 {full_name}\n"
+            f"🆔 <b>Member ID:</b> <code>{member_id}</code>\n"
+            f"🔑 <b>Token:</b> <code>{token}</code>\n\n"
+            f"⚠️ <b>ይህን ቁጥር ያስታውሱ።</b>"
         )
     finally:
         conn.close()
