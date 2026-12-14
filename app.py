@@ -15,6 +15,7 @@ from datetime import datetime
 from flask import Flask, Response, request, jsonify, send_from_directory
 from dotenv import load_dotenv
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from werkzeug.datastructures import Headers
 
 load_dotenv()
 
@@ -1163,7 +1164,17 @@ if DB_BACKEND == "turso":
 class _FlaskDesktopHandler(desktop.Handler):
     def __init__(self):
         self.path = request.full_path.rstrip("?")
-        self.headers = request.headers
+        self.headers = Headers(request.headers)
+        # The desktop API authenticates admin operations with X-Admin-Token.
+        # Flask login uses a signed HttpOnly session cookie, so pass an
+        # internal token only after that session has been validated.
+        password_data = request.get_json(silent=True) or {}
+        if (
+            request.path == "/api/profile/password"
+            and password_data.get("memberId")
+            and is_admin()
+        ):
+            self.headers["X-Admin-Token"] = desktop.ADMIN_TOKEN
         self.rfile = BytesIO(request.get_data(cache=True))
         self.wfile = BytesIO()
         self.status = 200
@@ -1280,3 +1291,4 @@ def static_files(path):
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=8000, debug=True)
+
