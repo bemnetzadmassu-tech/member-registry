@@ -5,3 +5,5 @@ venv/
 *.orig
 .env
 .env.local
+
+data/members.db
