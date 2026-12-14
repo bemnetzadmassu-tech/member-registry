@@ -164,7 +164,8 @@ function requiresAdmin(url, method) {
     path === "/api/table" ||
     path.startsWith("/api/table/") ||
     path === "/api/import/csv" ||
-    path === "/api/admin/notify"
+    path === "/api/admin/notify" ||
+    (path === "/api/profile/password" && method === "POST")
   ) {
     return true;
   }
@@ -1337,3 +1338,4 @@ document.addEventListener("change", e => {
   dashboard();
   refreshSignupBadge();
 })();
+
