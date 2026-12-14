@@ -482,7 +482,39 @@ def health():
 def admin_status():
     return jsonify({"admin": is_admin()})
 
-
+@app.route("/api/debug/credentials")
+def debug_credentials():
+    # TEMPORARY — remove before going to production
+    member_id = request.args.get("memberId", "").strip()
+    if not member_id:
+        return jsonify({"ok": False, "error": "memberId required"}), 400
+    conn = get_conn()
+    try:
+        cred_rows = conn.execute(
+            "SELECT MemberID, PasswordHash, Salt, Iterations, "
+            "FailedCount, LockedUntil, FirstLoginUsed "
+            "FROM member_credentials WHERE MemberID = ?",
+            (member_id,),
+        ).rows
+        member_rows = conn.execute(
+            "SELECT MemberID, FullName FROM Members WHERE MemberID = ?",
+            (member_id,),
+        ).rows
+        username_rows = conn.execute(
+            "SELECT * FROM member_usernames WHERE MemberID = ?",
+            (member_id,),
+        ).rows
+        return jsonify({
+            "ok": True,
+            "memberId": member_id,
+            "member": list(member_rows[0]) if member_rows else None,
+            "credentials": list(cred_rows[0]) if cred_rows else None,
+            "username": list(username_rows[0]) if username_rows else None,
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+    finally:
+        conn.close()
 @app.route("/api/stats")
 def stats():
     conn = get_conn()
