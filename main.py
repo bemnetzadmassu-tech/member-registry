@@ -27,8 +27,11 @@ if "database-canary-queen" in _url:
           "update Vercel Dashboard -> Production env vars to the members DB")
 print("[main.py] backend=turso", flush=True)
 print("[main.py] configuration OK", flush=True)
-if not _admin or _admin == "change-me-admin-token":
+if (not _admin or _admin == "change-me-admin-token") and not os.environ.get(
+    "ADMIN_PASSWORD", ""
+).strip():
     print(
-        "[main.py] WARNING: admin access is disabled until ADMIN_TOKEN is set",
+        "[main.py] WARNING: admin access is disabled until ADMIN_TOKEN or "
+        "ADMIN_PASSWORD is set",
         flush=True,
     )
